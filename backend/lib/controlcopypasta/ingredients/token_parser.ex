@@ -995,6 +995,10 @@ defmodule Controlcopypasta.Ingredients.TokenParser do
     # covers the spelling where the article is dropped too.
     quantity = implicit_quantity(quantity, unit)
 
+    # A size written straight onto the item is a per-item weight.
+    {quantity, quantity_min, quantity_max, unit} =
+      apply_item_size(tokens, container, {quantity, quantity_min, quantity_max, unit})
+
     # Get ingredient names, applying juice/zest transformations
     raw_ingredient_names = clean_ingredient_names(analysis.ingredients)
 
@@ -1419,21 +1423,75 @@ defmodule Controlcopypasta.Ingredients.TokenParser do
     end)
   end
 
+  # A :size token sitting directly on the item is the weight of one of them:
+  #
+  #     4 6-oz. skinless salmon fillets      -> 24 oz of salmon
+  #     1 14-oz. block firm tofu             -> 14 oz of tofu
+  #     1 12-14-lb. turkey                   -> 12-14 lb of turkey
+  #
+  # All three used to parse as a bare count with the size dropped, and a count
+  # converts to grams only for an ingredient with a per-fillet or per-block
+  # record. The weight is written on the line.
+  #
+  # Only applied when the line has no container and no weight or volume of its
+  # own, so it cannot double count: a container size is already multiplied by
+  # the quantity in `Calculator.resolve_effective_unit/1`, and a line that
+  # measures itself ("2 lb. salmon fillets") is left alone.
+  #
+  # Each bound is multiplied by its own end of the count, as for a stated
+  # per-item weight in a parenthetical -- see `apply_stated_weight/2`, which
+  # this is the unparenthesised spelling of.
+  defp apply_item_size(tokens, container, {quantity, quantity_min, quantity_max, unit} = current) do
+    with true <- is_nil(container),
+         true <- is_nil(unit) or count_unit?(unit),
+         false <- is_nil(quantity),
+         {value, min, max, size_unit} <- leading_item_size(tokens) do
+      {value * quantity, min * (quantity_min || quantity), max * (quantity_max || quantity),
+       size_unit}
+    else
+      _ -> current
+    end
+  end
+
+  # The size has to be the first thing after the leading count, which is what
+  # makes it a description of the item rather than a measurement of its own.
+  # A parenthesised size is the same statement: "1 (14-oz.) block firm tofu".
+  defp leading_item_size(tokens) do
+    tokens
+    |> Enum.drop_while(&(&1.label == :qty))
+    |> Enum.reject(&(&1.text in ["(", ")"]))
+    |> case do
+      [%{label: :size, text: size_text} | _] -> parse_size_range(size_text)
+      _ -> nil
+    end
+  end
+
   # Parse size strings like "15-ounce", "14-oz" into {value, unit}
   # Must stay in step with `Tokenizer.is_size?/1`: that decides what becomes a
   # :size token, and this decides whether the token yields a usable value. A
   # pattern accepted there but not here produces a :size token that silently
   # drops the weight, which is how "1 1/4-oz. envelope instant yeast" ended up
   # a bare count.
+  @size_pattern ~r/^(\d+(?:[.,]\d+)?|\d+\/\d+)(?:-(\d+(?:[.,]\d+)?))?-?(oz|ounce|ounces|lb|lbs|pound|pounds|g|gram|grams|kg|ml|l)\.?$/i
+
   defp parse_size_string(size_text) do
-    case Regex.run(
-           ~r/^(\d+(?:[.,]\d+)?|\d+\/\d+)-?(oz|ounce|ounces|lb|lbs|pound|pounds|g|gram|grams|kg|ml|l)\.?$/i,
-           size_text
-         ) do
-      [_, value_str, unit] ->
-        case parse_size_value(value_str) do
-          nil -> nil
-          value -> {value, normalize_unit(unit)}
+    case parse_size_range(size_text) do
+      {value, _min, _max, unit} -> {value, unit}
+      nil -> nil
+    end
+  end
+
+  # As `parse_size_string/1`, but keeping both ends of a range: "5-6-oz." is
+  # 5 to 6 ounces, and collapsing that to 5.5 loses the span the recipe gave.
+  defp parse_size_range(size_text) do
+    case Regex.run(@size_pattern, size_text) do
+      [_, low_str, high_str, unit] ->
+        with low when not is_nil(low) <- parse_size_value(low_str),
+             high <- if(high_str == "", do: low, else: parse_size_value(high_str)),
+             false <- is_nil(high) do
+          {(low + high) / 2, low, max(high, low), normalize_unit(unit)}
+        else
+          _ -> nil
         end
 
       _ ->

@@ -1429,6 +1429,77 @@ defmodule Controlcopypasta.Ingredients.TokenParserTest do
     end
   end
 
+  describe "a size written onto the item" do
+    # All real stored lines. Each states the weight of one item next to the
+    # count, and had it dropped, leaving a count with nothing to convert.
+    test "the count is multiplied by the per-item size" do
+      for {text, quantity, unit} <- [
+            {"4 6-oz. skinless salmon fillets", 24.0, "oz"},
+            {"1 14-oz. block firm tofu, drained", 14.0, "oz"},
+            {"2 14-oz. blocks extra-firm tofu, drained", 28.0, "oz"},
+            {"4 4-oz. lamb chops", 16.0, "oz"},
+            {"8 1-oz. slices provolone cheese", 8.0, "oz"},
+            {"1 1-pound block firm tofu", 1.0, "lb"}
+          ] do
+        parsed = TokenParser.parse(text)
+        assert {parsed.quantity, parsed.unit} == {quantity, unit}, text
+      end
+    end
+
+    test "a parenthesised size is the same statement" do
+      parsed = TokenParser.parse("1 (14-oz.) block extra-firm tofu")
+
+      assert parsed.quantity == 14.0
+      assert parsed.unit == "oz"
+    end
+
+    test "a size range keeps both bounds" do
+      parsed = TokenParser.parse("4 5-6-oz. skinless salmon fillets")
+
+      assert parsed.quantity == 22.0
+      assert parsed.quantity_min == 20.0
+      assert parsed.quantity_max == 24.0
+      assert parsed.unit == "oz"
+    end
+
+    test "a bird-sized range in pounds" do
+      parsed = TokenParser.parse("1 12-14-lb. turkey, neck and giblets removed")
+
+      assert parsed.quantity == 13.0
+      assert parsed.quantity_min == 12.0
+      assert parsed.quantity_max == 14.0
+      assert parsed.unit == "lb"
+    end
+
+    test "a line that measures itself is untouched" do
+      # The size is not the first thing after the count here, and the line
+      # already has a weight of its own.
+      parsed = TokenParser.parse("2 lb. 6-oz. skinless salmon fillets")
+
+      assert parsed.unit == "lb."
+      assert parsed.quantity == 2.0
+    end
+
+    test "a sized container is left to the container path" do
+      # Calculator.resolve_effective_unit/1 multiplies the quantity by the
+      # container size, so rewriting the quantity here would double count.
+      parsed = TokenParser.parse("1 14-16-oz. package firm tofu, drained")
+
+      assert parsed.quantity == 1.0
+      assert parsed.container.size_value == 15.0
+      assert parsed.container.container_type == "package"
+    end
+
+    test "a fraction cannot open a size range" do
+      # "1 1/2-2-lb. turkey breast" splits on whitespace, so the size token is
+      # "1/2-2-lb." -- reading that as half a pound to two pounds would
+      # understate the weight instead of missing it. No size is taken.
+      parsed = TokenParser.parse("1 1 1/2-2-lb. skinless, boneless turkey breast")
+
+      assert parsed.unit == nil
+    end
+  end
+
   describe "\"X or Y\" is a range" do
     test "two counts joined by or are not added" do
       for {text, {q, min, max}} <- [

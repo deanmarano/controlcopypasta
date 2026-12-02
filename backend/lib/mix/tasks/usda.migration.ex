@@ -28,32 +28,10 @@ defmodule Mix.Tasks.Usda.Migration do
 
   use Mix.Task
 
-  alias Controlcopypasta.Nutrition.Usda.{Client, Mapper}
+  alias Controlcopypasta.Nutrition.Usda.{Client, Mapper, Portions}
   alias Controlcopypasta.Repo
 
   @requirements ["app.start"]
-
-  # Units we store count weights under. A portion whose unit is not one of
-  # these is skipped: the converter would not look it up anyway, and writing
-  # "slice (1 oz)" as a unit would never match a parsed line.
-  @useful_portion_units %{
-    "cup" => "cup",
-    "tbsp" => "tbsp",
-    "tsp" => "tsp",
-    "slice" => "slice",
-    "sprig" => "sprig",
-    "bunch" => "bunch",
-    "head" => "head",
-    # FDC names a whole fennel or garlic by its bulb, and the stored lines
-    # count them bare ("1 small fennel bulb"), which parses as a count of one.
-    "bulb" => "each",
-    "clove" => "each",
-    "stalk" => "stalk",
-    "leaf" => "leaf",
-    "fillet" => "fillet",
-    "piece" => "piece",
-    "block" => "block"
-  }
 
   @impl Mix.Task
   def run(argv) do
@@ -132,7 +110,7 @@ defmodule Mix.Tasks.Usda.Migration do
          fdc_id: to_string(fdc_id),
          description: Map.get(food, "description"),
          nutrition: nutrition,
-         densities: densities(food)
+         densities: Portions.densities(food)
        }}
     else
       {:error, reason} -> {:error, name, reason}
@@ -164,29 +142,6 @@ defmodule Mix.Tasks.Usda.Migration do
       {:error,
        "#{name}: picks file says #{inspect(expected)} but fdcId now returns #{inspect(actual)}"}
     end
-  end
-
-  defp densities(food) do
-    food
-    |> Mapper.portions()
-    |> Enum.flat_map(fn %{unit: unit, grams_per_unit: grams} ->
-      case Map.fetch(@useful_portion_units, normalize_portion_unit(unit)) do
-        {:ok, stored_unit} -> [%{unit: stored_unit, grams_per_unit: Float.round(grams, 2)}]
-        :error -> []
-      end
-    end)
-    |> Enum.uniq_by(& &1.unit)
-  end
-
-  # FDC writes portions like "cup, chopped" or "tbsp, ground". The leading word
-  # is the measure; the rest is a preparation we do not model per-density here.
-  defp normalize_portion_unit(unit) do
-    unit
-    |> String.downcase()
-    |> String.split(~r/[,(]/, parts: 2)
-    |> hd()
-    |> String.trim()
-    |> String.trim_trailing("s")
   end
 
   defp describe({:error, name, reason}), do: "  #{name}: #{reason}"
@@ -227,23 +182,19 @@ defmodule Mix.Tasks.Usda.Migration do
       end
 
       def down do
-        # Only the rows this migration added, identified by their source id.
-        execute(\"\"\"
-        DELETE FROM ingredient_nutrition
-        WHERE source = 'usda' AND source_id IN (#{quoted_ids(entries)})
-        \"\"\")
-
-        execute(\"\"\"
-        DELETE FROM ingredient_densities
-        WHERE source = 'usda' AND source_id IN (#{quoted_ids(entries)})
-        \"\"\")
+        # Nothing, on purpose.
+        #
+        # `up` inserts only the rows an ingredient is missing, so a row that
+        # matches one of these source ids may have been written by an earlier
+        # batch that shared the pick. No column records which migration wrote a
+        # row, so deleting by source id here would take that batch's data with
+        # it, and the rollback would quietly widen the gap it meant to leave
+        # alone. These are published reference values, not application state:
+        # remove them by hand if they are ever wrong.
+        :ok
       end
     end
     """
-  end
-
-  defp quoted_ids(entries) do
-    entries |> Enum.map(&"'#{&1.fdc_id}'") |> Enum.uniq() |> Enum.join(", ")
   end
 
   defp entry_source(entry) do
