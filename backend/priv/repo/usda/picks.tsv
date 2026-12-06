@@ -71,6 +71,37 @@ persian cucumber	168409	Cucumber, with peel, raw
 # The zest, not the juice -- search offered bottled lemon juice first.
 lemon zest	167749	Lemon peel, raw
 
+# --- Second batch, November 2026 --------------------------------------------
+#
+# The units in these are what the stored lines actually use. FoodData Central
+# does carry some of the count weights an earlier pass concluded it did not:
+# spinach has a bunch, parsley and cilantro have a sprig. What it does not have
+# is a sprig for thyme or a bunch for any of the herbs, which is where most of
+# the remaining gap sits.
+
+# bunch = 340 g, leaf = 10 g, cup = 30 g. 411 rows say "1 bunch spinach".
+spinach	168462	Spinach, raw
+
+# head = 626 g, which 393 rows ask for ("2 medium heads of romaine"). The
+# "leaf inner" (6 g) and "leaf outer" (28 g) portions are both skipped: they
+# disagree and neither is the plain leaf.
+romaine lettuce	169247	Lettuce, cos or romaine, raw
+
+# tortilla = 49 g. 551 rows count them bare: "6 8"-10"-diameter flour
+# tortillas".
+flour tortilla	167535	Tortillas, ready-to-bake or -fry, flour, shelf stable
+
+# roll = 44 g, for the 292 rows that say "4 hamburger buns". FDC files the bun
+# under rolls, with the hot dog bun, which is the same bread.
+hamburger bun	172796	Rolls, hamburger or hotdog, plain
+
+# cherry = 5 g. Mostly single-cherry garnishes: "1 maraschino cherry".
+maraschino cherry	167766	Maraschino cherries, canned, drained
+
+# cup = 21 g only -- no bunch, so the 313 "1 bunch kale" rows are untouched.
+# Taken for the cup anyway.
+kale	168421	Kale, raw
+
 # --- Not taken, and why -----------------------------------------------------
 #
 # fresno chile (1,705 rows)   FDC's best offer was sriracha. No fresh Fresno
@@ -93,3 +124,21 @@ lemon zest	167749	Lemon peel, raw
 #                             minced ham, a different product.
 # coconut flakes (670)        FDC has sweetened desiccated coconut; recipes
 #                             usually mean unsweetened. Genuinely ambiguous.
+# chicken (380, by the cup) FDC has "cup, chopped or diced = 140 g", but only
+#                             on a cooked record. Our "chicken" nutrition is
+#                             not cooked, and pairing a cooked density with raw
+#                             nutrition misstates the result by roughly the
+#                             water the cooking drove off.
+# walnut (543)                "12 walnut halves" needs a per-half weight. The
+#                             five cup portions disagree (80-120 g) and the
+#                             only per-nut figure is buried in "cup, in shell,
+#                             edible yield (7 nuts)".
+# mushroom (by the cup)       Three cup portions, 70-96 g, none of them plain.
+# poblano (452)               The only poblano record, 2747662, has no calorie
+#                             value. Nothing else is the same pepper.
+# asparagus (690, by bunch)   Spears, by five sizes, but no bunch.
+# star anise (436)            FDC has anise seed, a different spice, and no
+#                             whole-pod weight.
+# delicata squash (290)       No delicata record. Acorn or butternut would be a
+#                             sibling copy, not this squash, so it is a
+#                             judgment call rather than a lookup.
