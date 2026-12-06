@@ -699,9 +699,15 @@ defmodule Controlcopypasta.Ingredients.Tokenizer do
   # "1 1/4-oz. envelope instant yeast" (~1,990 rows). Pounds are included for
   # "2 1-lb. pork tenderloins"; without them a stated weight was discarded and
   # the line fell back to a count with no weight at all.
+  # A range is included because recipes write the weight of a cut or a bird as
+  # one: "4 5-6-oz. skinless salmon fillets", "1 12-14-lb. turkey". Only a
+  # whole number may open a range, so "1/2-2-lb." stays a word -- it is the
+  # tail of a mixed number the whitespace tokenizer has already split away
+  # ("1 1/2-2-lb. turkey breast"), and reading it as half a pound to two
+  # pounds would understate the weight rather than miss it.
   defp is_size?(text) do
     Regex.match?(
-      ~r/^(?:\d+\s*)?(?:\d+([.,]\d+)?|\d+\/\d+|[¼½¾⅓⅔⅛⅜⅝⅞])-(oz|ounce|ounces|lb|lbs|pound|pounds|g|gram|grams|kg|ml|l)\.?$/i,
+      ~r/^(?:\d+\s*)?(?:\d+([.,]\d+)?(?:-\d+([.,]\d+)?)?|\d+\/\d+|[¼½¾⅓⅔⅛⅜⅝⅞])-(oz|ounce|ounces|lb|lbs|pound|pounds|g|gram|grams|kg|ml|l)\.?$/i,
       text
     )
   end
